@@ -32,19 +32,21 @@ export async function run() {
         wikishield.arePopupsBlocked = false;
     else
         wikishield.arePopupsBlocked = (() => {
-            return true;
-            let popup;
+            let popup = null;
             try {
-                popup = window.open("https://ws.toolforge.org/popup", "_blank", "width=100,height=100,left=-100,top=-100");
-                if ((popup?.closed ?? false) === false) {
-                    popup?.close?.();
+                popup = window.open(
+                    "about:blank",
+                    "_blank",
+                    "width=100,height=100,left=-100,top=-100"
+                );
+
+                if (!popup || popup.closed || typeof popup.closed === "undefined")
                     return true;
-                }
 
                 popup.close();
                 return false;
             } catch (e) {
-                popup?.close?.();
+                try { popup?.close(); } catch {}
                 return true;
             }
         })();
