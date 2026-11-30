@@ -360,10 +360,10 @@ function UpdateMenu(options = { }) {
                             },
                             {
                                 label: "Remove account",
-                                click: () => {
+                                click: async () => {
                                     delete glob.accounts[username];
                                     if (glob.rememberAccounts)
-                                        store.set("accounts", Security.encryptAccounts(glob.accounts));
+                                        store.set("accounts", await Security.encryptAccounts(glob.accounts));
 
                                     if (glob.account === account) {
                                         glob.account = null;
@@ -384,12 +384,12 @@ function UpdateMenu(options = { }) {
                 { type: "separator" },
                 {
                     label: "Logout",
-                    click: () => {
+                    click: async () => {
                         delete glob.accounts[glob.account.username];
                         glob.account = null;
                         if (glob.rememberAccounts) {
                             store.set("account", null);
-                            store.set("accounts", Security.encryptAccounts(glob.accounts));
+                            store.set("accounts", await Security.encryptAccounts(glob.accounts));
                         }
 
                         if (glob.windows.main)
@@ -1306,7 +1306,7 @@ async function CreateAPI(username = null, api = true) {
     if (oauth.version !== MediaWikiOAuth2.CLIENT) {
         oauth.valid = false;
         if (glob.rememberAccounts)
-            store.set("accounts", Security.encryptAccounts(glob.accounts));
+            store.set("accounts", await Security.encryptAccounts(glob.accounts));
 
         return null;
     }
@@ -1321,11 +1321,11 @@ async function CreateAPI(username = null, api = true) {
         oauth.lastUsed = new Date().toISOString();
         oauth.valid = true;
         if (glob.rememberAccounts)
-            store.set("accounts", Security.encryptAccounts(glob.accounts));
+            store.set("accounts", await Security.encryptAccounts(glob.accounts));
     } catch (err) {
         oauth.valid = false;
         if (glob.rememberAccounts)
-            store.set("accounts", Security.encryptAccounts(glob.accounts));
+            store.set("accounts", await Security.encryptAccounts(glob.accounts));
         return null;
     }
 
@@ -1353,7 +1353,7 @@ app.whenReady().then(async () => {
         } else
             Logger.info(`Starting WikiShield v${app.getVersion()} on ${process.platform} ${process.arch}`);
 
-        glob.accounts = Security.decryptAccounts(store.get("accounts", { }));
+        glob.accounts = await Security.decryptAccounts(store.get("accounts", { }));
         glob.account = glob.accounts[store.get("account", null)] ?? null;
 
         if (startupProtocolUrl) {
@@ -1379,7 +1379,7 @@ app.whenReady().then(async () => {
                 glob.account = glob.accounts[username];
                 if (glob.rememberAccounts) {
                     store.set("account", username);
-                    store.set("accounts", Security.encryptAccounts(glob.accounts));
+                    store.set("accounts", await Security.encryptAccounts(glob.accounts));
                 }
             } catch (err) {
                 Logger.error(`Failed to finish OAuth authorization from startup callback: ${err.stack || err}`);
@@ -1407,11 +1407,11 @@ app.whenReady().then(async () => {
                 username, valid: account.valid, lastUsed: account.lastUsed, version: account.version
             }))
         ]);
-        ipcMain.on("set-remember-accounts", (event, remember) => {
+        ipcMain.on("set-remember-accounts", async (event, remember) => {
             glob.rememberAccounts = remember;
             store.set("rememberAccounts", remember);
             if (remember) {
-                store.set("accounts", Security.encryptAccounts(glob.accounts));
+                store.set("accounts", await Security.encryptAccounts(glob.accounts));
                 if (glob.account)
                     store.set("account", glob.account.username);
             } else {
@@ -1420,12 +1420,12 @@ app.whenReady().then(async () => {
             }
         });
 
-        ipcMain.on("signin", (event, username) => {
+        ipcMain.on("signin", async (event, username) => {
             glob.account = glob.accounts[username];
             glob.account.lastUsed = new Date().toISOString();
             if (glob.rememberAccounts) {
                 store.set("account", username);
-                store.set("accounts", Security.encryptAccounts(glob.accounts));
+                store.set("accounts", await Security.encryptAccounts(glob.accounts));
             }
 
             glob.windows.signin.close();
@@ -1433,10 +1433,10 @@ app.whenReady().then(async () => {
 
             BuildWindow.main();
         });
-        ipcMain.on("delete-account", (event, username) => {
+        ipcMain.on("delete-account", async (event, username) => {
             delete glob.accounts[username];
             if (glob.rememberAccounts)
-                store.set("accounts", Security.encryptAccounts(glob.accounts));
+                store.set("accounts", await Security.encryptAccounts(glob.accounts));
         });
 
         ipcMain.handle("authorize", async () => {
@@ -1474,7 +1474,7 @@ app.whenReady().then(async () => {
                 glob.account = glob.accounts[username];
                 if (glob.rememberAccounts) {
                     store.set("account", username);
-                    store.set("accounts", Security.encryptAccounts(glob.accounts));
+                    store.set("accounts", await Security.encryptAccounts(glob.accounts));
                 }
 
                 glob.windows.signin.close();

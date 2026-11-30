@@ -19,23 +19,46 @@ class Security {
             console.error(`Blocked attempt to open external URL with unsupported protocol: ${url}`);
     }
 
-    static encrypt(data) {
+    static async encrypt(data) {
         data ??= "";
-        return safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(data) : data;
-    }
-    static decrypt(data) {
-        return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(Buffer.from(data.data)) : data;
+        return (await safeStorage.isAsyncEncryptionAvailable())
+            ? safeStorage.encryptStringAsync(data)
+            : data;
     }
 
-    static encryptAccounts(accounts) {
-        return Object.fromEntries(Object.entries(accounts).map(([ username, data ]) => {
-            return [ username, { ...data, accessToken: undefined, refreshToken: Security.encrypt(data.refreshToken) } ];
-        }));
+    static async decrypt(data) {
+        if (!(await safeStorage.isAsyncEncryptionAvailable())) return data;
+        const res = await safeStorage.decryptStringAsync(Buffer.from(data.data));
+        return typeof res === "string" ? res : res.result;
     }
-    static decryptAccounts(accounts) {
-        return Object.fromEntries(Object.entries(accounts).map(([ username, data ]) => {
-            return [ username, { ...data, accessToken: undefined, refreshToken: data.refreshToken ? Security.decrypt(data.refreshToken) : undefined } ];
-        }));
+
+    static async encryptAccounts(accounts) {
+        const entries = await Promise.all(
+            Object.entries(accounts).map(async ([ username, data ]) => [
+                username,
+                {
+                    ...data,
+                    accessToken: undefined,
+                    refreshToken: await Security.encrypt(data.refreshToken),
+                },
+            ])
+        );
+        return Object.fromEntries(entries);
+    }
+    static async decryptAccounts(accounts) {
+        const entries = await Promise.all(
+            Object.entries(accounts).map(async ([ username, data ]) => [
+                username,
+                {
+                    ...data,
+                    accessToken: undefined,
+                    refreshToken: data.refreshToken
+                        ? await Security.decrypt(data.refreshToken)
+                        : undefined,
+                },
+            ])
+        );
+        return Object.fromEntries(entries);
     }
 }
 
