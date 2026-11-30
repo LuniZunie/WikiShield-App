@@ -2564,8 +2564,10 @@ export class GUI {
 		};
 	}
 
-	updateDiffDisplay(item, consecutive) {
+	updateDiffDisplay(item, consecutive, showLarge = false) {
 		const $diff = document.querySelector("#diff-container");
+		$diff.onscroll = null;
+		window.onresize = null;
 		if (this.ws.mobile)
 			consecutive = true;
 
@@ -2598,6 +2600,25 @@ export class GUI {
 		this.generateEditDetails(item, consecutive);
 
 		item.showingConsecutive = false;
+		const group = Queue.groups[item.type], pending = this.ws.queue.pending.get(item.id);
+		const combined = group === "edit" && !pending && consecutive && item.consecutive?.count > 1;
+		const html = combined ? item.consecutive.diff : item.diff;
+		if (!showLarge && (group === "edit" || group === "abuselog") && typeof html === "string" && html.length > 100_000) {
+			item.showingConsecutive = !!pending || combined;
+			if (group === "edit" && !pending)
+				document.querySelector(combined ? "#consecutive-edits-tab" : "#latest-edits-tab").classList.add("selected");
+			document.querySelector("#diff-scroll-up").classList.add("hidden");
+			document.querySelector("#diff-scroll-down").classList.add("hidden");
+
+			const $notice = document.createElement("div"), $text = document.createElement("p"), $button = document.createElement("button");
+			$notice.className = "large-diff-notice";
+			$text.textContent = "This diff is large and has been hidden to avoid slowing down WikiShield.";
+			$button.textContent = "Load full diff";
+			$button.addEventListener("click", () => this.updateDiffDisplay(item, consecutive, true), { once: true });
+			$notice.append($text, $button);
+			$diff.replaceChildren($notice);
+			return;
+		}
 		switch (Queue.groups[item.type]) {
 			case "edit": {
 				const pending = this.ws.queue.pending.get(item.id);
@@ -2911,6 +2932,7 @@ export class GUI {
 		const $scroll = $changes[0] ?? $lines[0];
 		if ($scroll)
 			requestAnimationFrame(() => {
+				if (!$scroll.isConnected) return;
 				const scrollRect = $scroll.getBoundingClientRect();
 				const diffRect = $diff.getBoundingClientRect();
 				const elementOffset = scrollRect.top - diffRect.top + $diff.scrollTop;

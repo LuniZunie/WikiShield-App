@@ -52,6 +52,7 @@ class MediaWikiAPI {
         this.username = username;
 
         this.tokens = { };
+        this.rateLimit = import("../global/rate-limit/script.mjs").then(({ RateLimit }) => new RateLimit());
 
         MediaWikiAPI.cache[server] ??= {
             parse: new Trie({ size: 1000 }),
@@ -113,7 +114,7 @@ class MediaWikiAPI {
             throw err;
         }
     }
-    async continuous(params, cancel, bypass, serverOverride) {
+    async continuous(params, cancel, bypass, serverOverride, strict = false) {
         try {
             let cont = null;
 
@@ -130,6 +131,7 @@ class MediaWikiAPI {
             return { stopped: cont !== null, responses: responses };
         } catch (err) {
             Logger.error("Error in API continuous request:", err, JSON.stringify(params));
+            if (strict) throw err;
             return { stopped: true, responses: [ ] };
         }
     }
@@ -148,7 +150,11 @@ class MediaWikiAPI {
     }
     async postWithToken(params, type = "csrf", bypass, serverOverride) {
         try {
-            return await this.post({ ...params, token: await this.getToken(type, bypass, serverOverride) }, bypass, serverOverride);
+            return await (await this.rateLimit).run(serverOverride ?? this.server, params.action, async () => {
+                const data = await this.post({ action: "query", meta: "userinfo", uiprop: "ratelimits" }, bypass, serverOverride);
+                if (!data.query?.userinfo) throw new Error("Could not read MediaWiki rate limits.");
+                return data.query.userinfo.ratelimits ?? { };
+            }, async () => this.post({ ...params, token: await this.getToken(type, bypass, serverOverride) }, bypass, serverOverride));
         } catch (err) {
             Logger.error("Post with token error:", err);
             throw err;
@@ -215,7 +221,7 @@ class MediaWikiAPI {
         try {
             await this.postWithToken({ action: "review", revid: id, comment: summary }, "csrf", bypass, serverOverride);
             return { valid: true };
-        } catch (err) { return { valid: false, reason: "Edit could not be accepted." }; }
+        } catch (err) { return void(Logger.error("Error accepting edit:", err)) ?? { valid: false, reason: err.message }; }
     }
     async rejectPendingEdit(id, prior, title, summary, bypass, serverOverride) {
         try {
@@ -225,7 +231,7 @@ class MediaWikiAPI {
                 return { valid: false, reason: "Edit conflict." };
 
             return { valid: true };
-        } catch (err) { return { valid: false, reason: "Edit could not be rejected." }; }
+        } catch (err) { return void(Logger.error("Error rejecting edit:", err)) ?? { valid: false, reason: err.message }; }
     }
 
     async rollbackEdit(title, user, summary, bypass, serverOverride) {
@@ -1022,7 +1028,7 @@ class MediaWikiAPI {
             options.list = MediaWikiAPI.join(options.list);
 
             const data = { recent: [ ], pending: [ ], users: [ ], watchlist: [ ], abuselog: [ ] };
-            (await this.continuous(options)).responses.forEach(response => {
+            (await this.continuous(options, null, false, null, true)).responses.forEach(response => {
                 const query = response.query || { };
                 if (query.recentchanges)
                     data.recent = data.recent.concat(query.recentchanges);
@@ -1156,13 +1162,7 @@ class MediaWikiAPI {
             return data;
         } catch (err) {
             Logger.error("Feeds error:", err);
-            return {
-                recent: [ ],
-                pending: pending.full ? { } : [ ],
-                users: [ ],
-                watchlist: [ ],
-                abuselog: [ ],
-            };
+            throw err;
         }
     }
 }

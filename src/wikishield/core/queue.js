@@ -121,7 +121,8 @@ export class Queue {
 				const lastId = this.queues[type].last.id;
 
 				let q = feeds[type] ?? [ ];
-				const maxTimestamp = q.reduce((max, item) => Math.max(max, item.timestamp), 0);
+				console.log(q);
+				const maxTimestamp = q.reduce((max, item) => Math.max(max, Date.parse(item.timestamp) || 0), 0);
 				if (maxTimestamp)
 					this.queues[type].last.timestamp = this.ws.util.utcString(new Date(maxTimestamp));
 
@@ -142,9 +143,14 @@ export class Queue {
 					} break;
 				}
 
-				q = q.concat(this.queues[type].hold);
+				if (type !== "pending") {
+					const prop = type === "abuselog" ? "id" : type === "users" ? "logid" : "revid";
+					this.queues[type].last.id = q.reduce((max, item) => Math.max(max, item[prop] || 0), lastId);
+				}
+
+				q = this.queues[type].hold.concat(q);
 				if (q.length > 25)
-					this.queues[type].hold = q.splice(25).reverse();
+					this.queues[type].hold = q.splice(25);
 				else
 					this.queues[type].hold = [ ];
 
@@ -234,8 +240,6 @@ export class Queue {
 
 				switch (Queue.groups[type]) {
 					case "edit": {
-						this.queues[type].last.id = q.reduce((max, item) => Math.max(max, item.revid), 0);
-
 						// parallel
 						const oresCache = { };
 						let [
@@ -319,7 +323,7 @@ export class Queue {
 								filtered.push(item);
 							});
 
-						this.queues[type].last.id = max;
+						this.queues[type].last.id = Math.max(this.queues[type].last.id, max);
 
 						await this.add(type, filtered);
 					} break;
@@ -343,7 +347,7 @@ export class Queue {
 							filtered.push(item);
 						});
 
-						this.queues[type].last.id = max;
+						this.queues[type].last.id = Math.max(this.queues[type].last.id, max);
 
 						await this.add(type, filtered);
 					} break;

@@ -39,7 +39,7 @@
     "ORES"
   ],
   "author": "WikiShield Team",
-  "license": "ISC",
+  "license": "MIT",
   "type": "commonjs",
   "devDependencies": {
     "@electron-forge/cli": "^7.5.0",
@@ -48,7 +48,7 @@
     "@electron-forge/maker-rpm": "^7.5.0",
     "@electron-forge/maker-squirrel": "^7.5.0",
     "@electron-forge/maker-zip": "^7.5.0",
-    "electron": "^39.2.7",
+    "electron": "^45.5.0",
     "electron-builder": "^26.0.12",
     "electron-winstaller": "^5.4.0",
     "terser-webpack-plugin": "^5.3.10",

@@ -79,9 +79,20 @@ export class MediaWikiOAuth2 {
                 url += (url.includes("?") ? "&" : "?") + `origin=${encodeURIComponent(origin)}`;
 
             return await this.api.ajax({ ...params, origin }, { url, method, ...(origin ? { xhrFields: { withCredentials: true } } : { }) })
-                .catch(error => {
-                    console.error(`[WikiShield] Failed to parse "OAuth2" response (rpm: ${this.throttle.per(6e4)}):`, error);
-                    throw error;
+                .then(null, (code, data) => {
+                    const xhr = data?.xhr;
+                    if (xhr?.status === 429) {
+                        const err = new Error("MediaWiki request failed: HTTP 429");
+                        const retry = xhr.getResponseHeader("Retry-After");
+                        if (retry) {
+                            const seconds = Number(retry);
+                            err.retryAfter = Number.isFinite(seconds) ? seconds * 1_000 : globalThis.Math.max(0, Date.parse(retry) - Date.now());
+                        }
+                        throw err;
+                    }
+                    if (code === "ratelimited") throw new Error("MediaWiki rate limit reached.");
+                    globalThis.console.error(`[WikiShield] API request failed (rpm: ${this.throttle.per(60_000)}):`, code, data);
+                    throw code;
                 });
         }, bypass);
     }

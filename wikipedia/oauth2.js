@@ -390,6 +390,15 @@ class MediaWikiOAuth2 {
                 ...(bypass ? { priority: "high" } : { }),
                 signal
             }).then(async res => {
+                if (!res.ok) {
+                    const err = new Error(`MediaWiki request failed: HTTP ${res.status}`);
+                    const retry = res.headers.get("retry-after");
+                    if (retry) {
+                        const seconds = Number(retry);
+                        err.retryAfter = Number.isFinite(seconds) ? seconds * 1000 : Math.max(0, Date.parse(retry) - Date.now());
+                    }
+                    throw err;
+                }
                 const text = await res.text();
                 try {
                     return JSON.parse(text);
